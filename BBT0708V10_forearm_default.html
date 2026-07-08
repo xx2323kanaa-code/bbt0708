@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BBT0708 V8 SET Calibration</title>
+<style>
+  body { margin:0; overflow:hidden; font-family:system-ui, sans-serif; background:#eef8ee; }
+  #info { position:fixed; top:10px; left:50%; transform:translateX(-50%); background:#ffffffdd; padding:6px 10px; border-radius:10px; font-size:12px; max-width:58vw; text-align:center; z-index:5; }
+  #hud { position:fixed; top:10px; left:10px; background:#ffffffdd; border-radius:10px; padding:7px 9px; font-size:14px; line-height:1.45; z-index:5; min-width:96px; }
+  #modeBox { position:fixed; top:94px; left:10px; background:#ffffffdd; border-radius:10px; padding:7px; z-index:5; font-size:12px; }
+  #modeBox .title { font-weight:700; margin-bottom:4px; text-align:center; }
+  #modeBox button, .smallBtn { display:block; width:auto; min-width:0; height:29px; padding:4px 9px; margin:3px 0; border-radius:8px; border:1px solid #777; background:#f7f7f7; font-size:12px; font-weight:700; white-space:nowrap; }
+  #modeBox button.on { background:#dff3ff; border-color:#178ad6; }
+  #modeBox #resetBtn { margin-top:8px; background:#fff7f7; border-color:#aa7777; }
+  #modeBox #setBtn { margin-top:3px; background:#f6fff6; border-color:#55aa55; }
+  #modeBox #setBtn.on { background:#c8f7c8; border-color:#229922; }
+  #setChoices { display:none; margin-top:4px; border-top:1px solid #ccc; padding-top:4px; }
+  #modeBox #setChoices button { font-size:10px; height:24px; padding:2px 6px; margin:2px 0; }
+  #modeBox #setChoices button.on { background:#ffe9b8; border-color:#d28a00; }
+  #adjustBtn { position:fixed; top:10px; right:10px; width:42px; height:42px; border-radius:50%; border:1px solid #777; background:#ffffffdd; font-size:15px; font-weight:900; z-index:6; }
+  #panel { position:fixed; top:58px; right:10px; width:310px; max-height:82vh; overflow:auto; background:#ffffffee; border:1px solid #bbb; border-radius:12px; padding:12px; font-size:12px; box-shadow:0 6px 18px #0002; z-index:7; display:none; }
+  #panel h3 { margin:0 0 8px; font-size:14px; }
+  #panel label { display:grid; grid-template-columns:92px 1fr 48px; gap:7px; align-items:center; margin:7px 0; }
+  #panel input[type=range] { width:100%; }
+  .rangeWrap { position:relative; display:block; width:100%; }
+  .initialDot { position:absolute; top:50%; width:8px; height:8px; border-radius:50%; background:#e60000; transform:translate(-50%,-50%); pointer-events:none; box-shadow:0 0 0 1px #fff; }
+  #panel button { margin:6px 4px 0 0; padding:5px 8px; border-radius:8px; border:1px solid #777; background:#f7f7f7; font-size:12px; font-weight:700; }
+  #coords { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background:#f3f3f3; border-radius:8px; padding:6px; margin-top:8px; word-break:break-all; white-space:pre-wrap; font-size:10px; }
+
+  #bottomControls { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); display:flex; gap:8px; align-items:center; justify-content:center; z-index:5; background:#ffffff99; padding:6px 8px; border-radius:12px; }
+  #bottomControls button { width:auto; min-width:0; height:30px; padding:4px 10px; border-radius:8px; border:1px solid #777; background:#f7f7f7; font-size:12px; font-weight:800; white-space:nowrap; }
+  #bottomControls button:active { background:#eaffea; }
+  #warn { position:fixed; left:10px; bottom:64px; background:#fff3cd; border:1px solid #ffcc66; padding:7px 9px; border-radius:8px; font-size:12px; max-width:420px; display:none; z-index:5; }
+  #endOverlay { position:fixed; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column; background:#ffffffaa; color:#111; text-align:center; pointer-events:auto; z-index:10; }
+  #endOverlay .num { font-size:120px; font-weight:900; line-height:0.9; }
+  #endOverlay .end { font-size:52px; font-weight:900; letter-spacing:0.12em; }
+  #endOverlay .sub { font-size:22px; margin-top:14px; font-weight:800; }
+  #endOverlay .lost { font-size:24px; margin-top:8px; color:#b00020; font-weight:900; }
+  #restart { margin-top:18px; padding:8px 18px; border-radius:12px; border:2px solid #333; background:#f5f5f5; font-size:18px; font-weight:800; cursor:pointer; }
+  @media (max-width:700px){
+    #info { top:8px; max-width:48vw; font-size:11px; padding:5px 8px; }
+    #hud { font-size:12px; padding:6px 7px; }
+    #modeBox { top:82px; font-size:11px; }
+    #modeBox button, #bottomControls button { height:28px; padding:3px 8px; font-size:11px; }
+    #bottomControls { bottom:12px; gap:6px; }
+    #panel { width:86vw; right:7vw; top:54px; }
+    #adjustBtn { top:8px; right:8px; width:38px; height:38px; font-size:13px; }
+  }
+</style>
+<script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.min.js"></script>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="hud">TIME: <span id="timer">60.0</span><br>SCORE: <span id="score">0</span><br>LOST: <span id="lost">0</span><br>MODE: <span id="modeName">前腕</span><br><span id="setStatus"></span></div>
+<div id="modeBox"><div class="title">義手</div><button id="modeForearm" class="on">前腕</button><button id="modeUpper">上腕</button><button id="modeShoulder">肩</button><button id="resetBtn">RESET</button><button id="setBtn">SET</button><div id="setChoices"><button id="setStart" type="button">START</button><button id="setHold" type="button">HOLD</button><button id="setPlace" type="button">PLACE</button><button id="setReturn" type="button">RETURN</button></div></div>
+<div id="info">BBT0708 V9：右箱から左箱へ。Lで把持／落下。SETで調整状態へジャンプ。HOLDでもJaw角度を調整可能。</div>
+<div id="bottomControls"><button id="btn">L</button></div>
+
+<button id="adjustBtn" type="button">調</button>
+<div id="panel">
+  <h3>BBT調整</h3>
+  <label>積み木 <input id="blockSize" type="range" min="0.045" max="0.120" step="0.001"><span id="blockSizeV"></span></label>
+  <label>仕切り優先 <input id="pickPref" type="range" min="0" max="1" step="0.01"><span id="pickPrefV"></span></label>
+  <label>前半速度 <input id="earlySpeed" type="range" min="0.2" max="5.0" step="0.05"><span id="earlySpeedV"></span></label>
+  <label>中盤速度 <input id="midSpeed" type="range" min="0.2" max="5.0" step="0.05"><span id="midSpeedV"></span></label>
+  <label>後半速度 <input id="lateSpeed" type="range" min="0.2" max="5.0" step="0.05"><span id="lateSpeedV"></span></label>
+  <label>戻り速度 <input id="returnSpeed" type="range" min="0.2" max="5.0" step="0.05"><span id="returnSpeedV"></span></label>
+  <h3 style="margin-top:12px;">グライファー調整</h3>
+  <label>G-X <input id="gx" type="range" min="-1.00" max="1.00" step="0.01"><span id="gxV"></span></label>
+  <label>G-Y <input id="gy" type="range" min="-1.00" max="1.00" step="0.01"><span id="gyV"></span></label>
+  <label>G-Z <input id="gz" type="range" min="-1.00" max="1.00" step="0.01"><span id="gzV"></span></label>
+  <label>本体X <input id="baseX" type="range" min="-0.40" max="0.40" step="0.005"><span id="baseXV"></span></label>
+  <label>本体Y <input id="baseY" type="range" min="-0.40" max="0.40" step="0.005"><span id="baseYV"></span></label>
+  <label>本体Z <input id="baseZ" type="range" min="-0.40" max="0.40" step="0.005"><span id="baseZV"></span></label>
+  <label>相対X <input id="ogx" type="range" min="-0.25" max="0.25" step="0.005"><span id="ogxV"></span></label>
+  <label>相対Y <input id="ogy" type="range" min="-0.25" max="0.25" step="0.005"><span id="ogyV"></span></label>
+  <label>相対Z <input id="ogz" type="range" min="-0.25" max="0.25" step="0.005"><span id="ogzV"></span></label>
+  <label>回転X <input id="rx" type="range" min="-3.14" max="3.14" step="0.01"><span id="rxV"></span></label>
+  <label>回転Y <input id="ry" type="range" min="-3.14" max="3.14" step="0.01"><span id="ryV"></span></label>
+  <label>回転Z <input id="rz" type="range" min="-3.14" max="3.14" step="0.01"><span id="rzV"></span></label>
+  <label>開き角 <input id="openA" type="range" min="-0.30" max="1.20" step="0.01"><span id="openAV"></span></label>
+  <label>閉じ角 <input id="closedA" type="range" min="-0.50" max="1.00" step="0.01"><span id="closedAV"></span></label>
+  <button id="saveAdjust" type="button">保存</button>
+  <button id="resetAdjust" type="button">初期値</button>
+  <button id="copyAdjust" type="button">設定コピー</button>
+  <div id="coords"></div>
+</div>
+
+<div id="warn"></div>
+<div id="endOverlay"><div class="num" id="endNum">0</div><div class="end">END</div><div class="lost" id="endLost">LOST 0</div><div class="sub">Box and Block Test simulation</div><button id="restart">最初から再チャレンジ</button></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const STORAGE_KEY = 'BBT0708_V10_CONFIG';
+const DEFAULT_CONFIG = {
+  blockSize: 0.106,
+  graspLocal: [0.15, 0.47, 0.06],
+  blockGripOffset: [-0.025, 0.00, -0.025],
+  gripperRot: [-0.99, -0.03, 0.09],
+  baseOffset: [0.015, 0.00, 0.00],
+  openAngle: 0.21,
+  closedAngle: 0.16,
+  maxScore: 30,
+  testSeconds: 60,
+  // 0=random, 1=divider side priority. Current task uses Greifer only.
+  pickPreference: 1.0,
+  // Forearm default condition. Bigger means faster.
+  earlySpeed: 3.85,
+  midSpeed: 3.55,
+  lateSpeed: 2.15,
+  returnSpeed: 3.85
+};
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+function loadConfig(){
+  try{
+    const s=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
+    return s ? {...clone(DEFAULT_CONFIG), ...s} : clone(DEFAULT_CONFIG);
+  } catch { return clone(DEFAULT_CONFIG); }
+}
+let CONFIG = loadConfig();
+const MODE_SPEED = {
+  forearm: { name:'前腕', move:1.00, grip:1.00 },
+  upper: { name:'上腕', move:1.25, grip:1.20 },
+  shoulder: { name:'肩', move:1.45, grip:1.35 }
+};
+let mode='forearm';
+let setModeActive=false;
+let pauseStart=0;
+let calibrationState='start';
+function speed(){ return MODE_SPEED[mode]; }
+function progressSpeedBoost(){
+  if(score < 18) return CONFIG.earlySpeed ?? 1.0;
+  if(score < 30) return CONFIG.midSpeed ?? 1.0;
+  return CONFIG.lateSpeed ?? 1.0;
+}
+function moveDuration(baseMs){ return baseMs * speed().move / Math.max(0.1, progressSpeedBoost()); }
+function returnDuration(baseMs){ return baseMs * speed().move / Math.max(0.1, CONFIG.returnSpeed ?? 1.0); }
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeef8ee);
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.01, 100);
+camera.position.set(0.05, 1.15, 3.1);
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(devicePixelRatio);
+document.body.appendChild(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0.0, 0.05, 0.0);
+controls.enableDamping = true;
+scene.add(new THREE.AmbientLight(0xffe2a8, 2.2));
+const light = new THREE.DirectionalLight(0xffe2a8, 3.0);
+light.position.set(3, 5, 4);
+scene.add(light);
+
+const FLOOR_Y = -0.35;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 3.2), new THREE.MeshStandardMaterial({ color:0xf1f1f1 }));
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = FLOOR_Y - 0.006;
+scene.add(ground);
+
+const box = {
+  y: FLOOR_Y,
+  wallH: 0.12,
+  wallT: 0.025,
+  dividerT: 0.030,
+  leftX0: -1.28, leftX1: -0.015,
+  rightX0: 0.015, rightX1: 1.28,
+  z0: -0.66, z1: 0.66
+};
+const wood = new THREE.MeshStandardMaterial({ color:0xcaa56a, roughness:0.7 });
+const floorMat = new THREE.MeshStandardMaterial({ color:0xe3c18a, roughness:0.75 });
+function addBoxPart(size, pos, mat=wood){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), mat);
+  m.position.copy(pos);
+  scene.add(m);
+  return m;
+}
+function makeBBTBox(){
+  const totalX0 = box.leftX0, totalX1 = box.rightX1;
+  const totalW = totalX1 - totalX0;
+  const depth = box.z1 - box.z0;
+  const cx = (totalX0 + totalX1)/2;
+  const cz = (box.z0 + box.z1)/2;
+  const wallY = box.y + box.wallH/2;
+  addBoxPart(new THREE.Vector3(totalW, 0.018, depth), new THREE.Vector3(cx, box.y - 0.009, cz), floorMat);
+  addBoxPart(new THREE.Vector3(totalW, box.wallH, box.wallT), new THREE.Vector3(cx, wallY, box.z0 - box.wallT/2));
+  addBoxPart(new THREE.Vector3(totalW, box.wallH, box.wallT), new THREE.Vector3(cx, wallY, box.z1 + box.wallT/2));
+  addBoxPart(new THREE.Vector3(box.wallT, box.wallH, depth + box.wallT*2), new THREE.Vector3(totalX0 - box.wallT/2, wallY, cz));
+  addBoxPart(new THREE.Vector3(box.wallT, box.wallH, depth + box.wallT*2), new THREE.Vector3(totalX1 + box.wallT/2, wallY, cz));
+  addBoxPart(new THREE.Vector3(box.dividerT, box.wallH*1.35, depth + box.wallT*2), new THREE.Vector3(0, box.y + box.wallH*1.35/2, cz));
+}
+makeBBTBox();
+
+const root = new THREE.Group();
+root.rotation.x = -Math.PI / 2;
+scene.add(root);
+const jawPivot = new THREE.Group();
+jawPivot.name = 'LeftJaw_Pivot';
+root.add(jawPivot);
+const loader = new GLTFLoader();
+let body=null, jaw=null, normalized=false;
+let state='loading';
+let angle=CONFIG.openAngle, targetAngle=CONFIG.openAngle;
+let moving=false, moveId=0;
+let score=0, lost=0;
+let started=false, ended=false, startTime=0;
+let currentBlock=null, pendingDropPosition=null;
+const availableBlocks=[], placedBlocks=[], lostBlocks=[];
+const colorMats = [
+  new THREE.MeshStandardMaterial({ color:0xe43d30, roughness:0.55 }),
+  new THREE.MeshStandardMaterial({ color:0x1f7ae0, roughness:0.55 }),
+  new THREE.MeshStandardMaterial({ color:0xf1d21a, roughness:0.55 }),
+  new THREE.MeshStandardMaterial({ color:0x35a852, roughness:0.55 })
+];
+function setWarning(msg){ const el=document.getElementById('warn'); el.textContent=msg; el.style.display='block'; }
+function getGraspLocal(){ return new THREE.Vector3(...CONFIG.graspLocal); }
+function getBlockGripOffset(){ return new THREE.Vector3(...(CONFIG.blockGripOffset || [0,0,0])); }
+function applyGripperRot(){
+  const r = CONFIG.gripperRot || [0,0,0];
+  root.rotation.set(-Math.PI/2 + r[0], r[1], r[2]);
+}
+function setJaw(a){ targetAngle=a; }
+function updateJaw(){ angle += (targetAngle-angle)*0.08; jawPivot.rotation.z=angle; }
+function updateHUD(){
+  document.getElementById('score').textContent=String(score);
+  document.getElementById('lost').textContent=String(lost);
+  document.getElementById('modeName').textContent=MODE_SPEED[mode].name;
+  if(!started) document.getElementById('timer').textContent=CONFIG.testSeconds.toFixed(1);
+}
+function endTest(){
+  if(ended) return;
+  ended=true; moving=false; state='ended'; moveId++;
+  document.getElementById('timer').textContent='0.0';
+  document.getElementById('endNum').textContent=String(score);
+  document.getElementById('endLost').textContent='LOST '+String(lost);
+  document.getElementById('endOverlay').style.display='flex';
+  updateHUD();
+}
+function normalizeWholeGreifer(){
+  if(normalized) return;
+  root.position.set(0,0,0); root.scale.set(1,1,1); root.updateMatrixWorld(true);
+  const bb=new THREE.Box3().setFromObject(root);
+  const size=bb.getSize(new THREE.Vector3());
+  const maxSide=Math.max(size.x,size.y,size.z);
+  if(isFinite(maxSide)&&maxSide>0){ root.scale.setScalar(0.75/maxSide); normalized=true; }
+}
+async function loadGreifer(){
+  try{
+    const bodyGltf=await loader.loadAsync('Body.glb'); body=bodyGltf.scene; body.name='body_fixed'; root.add(body);
+    const jawGltf=await loader.loadAsync('LeftJaw.glb'); jaw=jawGltf.scene; jaw.name='leftjaw_moving'; jawPivot.add(jaw);
+    root.traverse(o=>{ if(o.isMesh) o.material=new THREE.MeshStandardMaterial({ color:0x101010, roughness:0.35, metalness:0.4 }); });
+    normalizeWholeGreifer();
+    resetTest(false);
+  } catch(err){ console.error(err); setWarning('Body.glb と LeftJaw.glb を、このHTMLと同じフォルダに置いてください。'); }
+}
+function makeBlock(material){ return new THREE.Mesh(new THREE.BoxGeometry(CONFIG.blockSize, CONFIG.blockSize, CONFIG.blockSize), material); }
+function clearBlocks(){
+  for(const b of [...availableBlocks, ...placedBlocks, ...lostBlocks]){ if(b.parent) b.parent.remove(b); }
+  if(currentBlock && currentBlock.parent) currentBlock.parent.remove(currentBlock);
+  availableBlocks.length=0; placedBlocks.length=0; lostBlocks.length=0; currentBlock=null;
+}
+function makeStartBlocks(){
+  // 右箱を出発地にする。150個を2段配置。
+  // blockSize 0.106でも重なりにくいよう、列を増やして行を減らす。
+  const cols=8, rows=10;
+  const sx=0.135, sz=0.122;
+  const startX=box.rightX0+0.12, startZ=box.z0+0.085;
+  let i=0;
+  for(let layer=0; layer<2; layer++){
+    const y=box.y+CONFIG.blockSize/2+layer*CONFIG.blockSize;
+    let count=0;
+    for(let r=0; r<rows; r++) for(let c=0; c<cols; c++){
+      if(count>=75) continue; // 75個×2段=150個
+      const mat=colorMats[Math.floor(Math.random()*colorMats.length)];
+      const b=makeBlock(mat);
+      const jitterX=(Math.random()-0.5)*0.010;
+      const jitterZ=(Math.random()-0.5)*0.010;
+      b.position.set(startX+c*sx+jitterX, y, startZ+r*sz+jitterZ);
+      b.userData.floorHard=(r<4||c===0||c===cols-1);
+      b.userData.layer=layer;
+      b.userData.row=r;
+      b.userData.col=c;
+      b.userData.index=i++;
+      scene.add(b); availableBlocks.push(b);
+      count++;
+    }
+  }
+}
+function hasUpperBlockAbove(lowerBlock){
+  if((lowerBlock.userData.layer ?? 0)!==0) return false;
+  const r=lowerBlock.userData.row, c=lowerBlock.userData.col;
+  return availableBlocks.some(b => (b.userData.layer??0)===1 && b.userData.row===r && b.userData.col===c);
+}
+function chooseNextBlock(){
+  if(availableBlocks.length===0) return null;
+  // 物理的に取れる積み木だけを候補にする。
+  // 上段は常に候補。下段は、その真上の上段が既に取られていれば候補にする。
+  let pool=availableBlocks.filter(b => (b.userData.layer??0)===1 || !hasUpperBlockAbove(b));
+  if(pool.length===0) pool=availableBlocks;
+
+  // 仕切りに近い積み木をかなり強く優先。
+  // pref=1では、仕切り側のごく近い候補から選ぶ。
+  const pref=Math.max(0, Math.min(1, CONFIG.pickPreference ?? 0));
+  if(Math.random() < pref){
+    const sorted=[...pool].sort((a,b)=>Math.abs(a.position.x)-Math.abs(b.position.x));
+    const fraction=0.06 + (1-pref)*0.44;
+    const k=Math.max(2, Math.ceil(sorted.length*fraction));
+    pool=sorted.slice(0,k);
+  }
+  return pool[Math.floor(Math.random()*pool.length)];
+}
+function removeFromAvailable(block){ const idx=availableBlocks.indexOf(block); if(idx>=0) availableBlocks.splice(idx,1); }
+function graspWorldAtZero(){
+  const p=getGraspLocal();
+  root.localToWorld(p);
+  return p;
+}
+function rootTargetForGraspAt(worldPoint){
+  const current=getGraspLocal();
+  root.localToWorld(current);
+  return root.position.clone().add(worldPoint.clone().sub(current));
+}
+function positionGreiferForBlock(block){
+  setJaw(CONFIG.openAngle); angle=CONFIG.openAngle; targetAngle=CONFIG.openAngle;
+  applyGripperRot();
+  root.position.set(0,0,0); root.updateMatrixWorld(true);
+  const grasp=graspWorldAtZero();
+  const desired = block.position.clone().add(getBlockGripOffset());
+  const base = new THREE.Vector3(...(CONFIG.baseOffset || [0,0,0]));
+  root.position.copy(desired.sub(grasp).add(base));
+  root.updateMatrixWorld(true);
+}
+function nextLeftDropPosition(){
+  // 左箱が目的地。移動距離を短くするため、仕切り付近から優先して置く。
+  const n=placedBlocks.length;
+  const cols=4;
+  const spacing=Math.max(CONFIG.blockSize*1.12, 0.12);
+  const c=n%cols, r=Math.floor(n/cols);
+  const startX=box.leftX1-0.10;      // 仕切り近く
+  const startZ=box.z0+0.16;
+  return new THREE.Vector3(startX-c*spacing, box.y+CONFIG.blockSize/2, startZ+r*spacing);
+}
+function rootTargetForBlockCenter(block, desiredCenter){
+  const now=new THREE.Vector3(); block.getWorldPosition(now);
+  const offset=now.clone().sub(root.position);
+  return desiredCenter.clone().sub(offset);
+}
+function moveRootTo(to, ms, label, onDone=null){
+  moving=true;
+  const thisMove=++moveId;
+  const from=root.position.clone();
+  const start=performance.now();
+  function step(){
+    if(ended || thisMove!==moveId) return;
+    const t=Math.min(1,(performance.now()-start)/ms);
+    const u=t*t*(3-2*t);
+    root.position.lerpVectors(from,to,u);
+    if(t<1) requestAnimationFrame(step);
+    else { moving=false; if(onDone) onDone(); }
+  }
+  step();
+}
+function moveBlockFall(block,to,ms,onDone=null){
+  const from=block.position.clone();
+  const start=performance.now();
+  function step(){
+    if(ended) return;
+    const t=Math.min(1,(performance.now()-start)/ms);
+    const u=t*t*(3-2*t);
+    block.position.lerpVectors(from,to,u);
+    if(t<1) requestAnimationFrame(step); else { if(onDone) onDone(); }
+  }
+  step();
+}
+function beginTimer(){ if(!started){ started=true; startTime=performance.now(); } }
+function animateToNextBlock(){
+  currentBlock=chooseNextBlock();
+  pendingDropPosition=null;
+  if(!currentBlock){ endTest(); return; }
+  state='returning'; updateHUD();
+  setJaw(CONFIG.openAngle);
+  const hoverPoint=currentBlock.position.clone(); hoverPoint.y += 0.24;
+  const hoverTarget=rootTargetForGraspAt(hoverPoint);
+  const finalTarget=rootTargetForGraspAt(currentBlock.position.clone());
+  const ms1=returnDuration(300);
+  const ms2=returnDuration(260);
+  moveRootTo(hoverTarget, ms1, 'returnHover', ()=>{
+    if(ended) return;
+    moveRootTo(finalTarget, ms2, 'returnDown', ()=>{ state='ready'; updateHUD(); });
+  });
+}
+function pickAndMoveToRight(){
+  if(moving || ended || state!=='ready' || !currentBlock) return;
+  beginTimer(); state='closing'; updateHUD(); setJaw(CONFIG.closedAngle);
+  setTimeout(()=>{
+    if(ended) return;
+    root.attach(currentBlock); removeFromAvailable(currentBlock);
+    const liftCenter=new THREE.Vector3(); currentBlock.getWorldPosition(liftCenter); liftCenter.y+=0.23;
+    state='lifting'; updateHUD();
+    moveRootTo(rootTargetForBlockCenter(currentBlock,liftCenter),360*speed().grip,'lift',()=>{
+      if(ended) return;
+      pendingDropPosition=nextLeftDropPosition();
+      const hover=pendingDropPosition.clone(); hover.y+=0.25;
+      const target=rootTargetForBlockCenter(currentBlock,hover);
+      const dist=root.position.distanceTo(target);
+      const ms=moveDuration(Math.min(1500,Math.max(850,dist*850)));
+      state='transporting'; updateHUD();
+      moveRootTo(target,ms,'transport',()=>{ if(ended)return; state='carrying'; moving=false; updateHUD(); });
+    });
+  },430*speed().grip);
+}
+function dropInRightBox(){
+  if(moving || ended || state!=='carrying' || !currentBlock || !pendingDropPosition) return;
+  state='dropping'; updateHUD(); scene.attach(currentBlock); setJaw(CONFIG.openAngle);
+  moveBlockFall(currentBlock,pendingDropPosition,260*speed().grip,()=>{
+    placedBlocks.push(currentBlock); score+=1; updateHUD();
+    if(score>=CONFIG.maxScore){ endTest(); return; }
+    animateToNextBlock();
+  });
+}
+function isOverStartBoxWorld(pos){ return pos.x > box.rightX0-0.25 && pos.x < box.rightX1+0.25 && pos.z > box.z0-0.25 && pos.z < box.z1+0.25; }
+function lostDrop(){
+  if(!currentBlock || currentBlock.parent!==root) return false;
+  const p=new THREE.Vector3(); currentBlock.getWorldPosition(p);
+  if(!isOverStartBoxWorld(p)) return false;
+  moveId++; moving=false;
+  scene.attach(currentBlock);
+  setJaw(CONFIG.openAngle);
+  lost += 1; updateHUD();
+  const fallTo=p.clone(); fallTo.y=box.y+CONFIG.blockSize/2;
+  state='lost';
+  moveBlockFall(currentBlock,fallTo,180,()=>{
+    lostBlocks.push(currentBlock);
+    currentBlock=null;
+    animateToNextBlock();
+  });
+  return true;
+}
+function falsePressDuringReturn(){
+  if(state!=='returning') return false;
+  if(root.position.x < box.rightX0) return false;
+  moveId++; moving=false; lost+=1; updateHUD();
+  animateToNextBlock();
+  return true;
+}
+function onL(){
+  if(setModeActive) return;
+  if(ended) return;
+  if(moving){ if(lostDrop()) return; if(falsePressDuringReturn()) return; return; }
+  if(state==='ready') pickAndMoveToRight();
+  else if(state==='carrying') dropInRightBox();
+}
+function updateTimer(){
+  if(setModeActive) return;
+  if(!started || ended) return;
+  const elapsed=(performance.now()-startTime)/1000;
+  const remain=Math.max(0,CONFIG.testSeconds-elapsed);
+  document.getElementById('timer').textContent=remain.toFixed(1);
+  if(remain<=0) endTest();
+}
+function resetTest(hideOverlay=true){
+  setModeActive=false; pauseStart=0; calibrationState='start'; const setBtn=document.getElementById('setBtn'); if(setBtn) setBtn.classList.remove('on'); const choices=document.getElementById('setChoices'); if(choices) choices.style.display='none'; updateSetChoiceButtons(); const ss=document.getElementById('setStatus'); if(ss) ss.textContent='';
+  moveId++; clearBlocks(); makeStartBlocks();
+  score=0; lost=0; started=false; ended=false; moving=false; pendingDropPosition=null;
+  currentBlock=chooseNextBlock();
+  if(currentBlock) positionGreiferForBlock(currentBlock);
+  state=currentBlock?'ready':'ended';
+  setJaw(CONFIG.openAngle); angle=CONFIG.openAngle; targetAngle=CONFIG.openAngle;
+  if(hideOverlay) document.getElementById('endOverlay').style.display='none';
+  document.getElementById('timer').textContent=CONFIG.testSeconds.toFixed(1);
+  updateHUD();
+}
+function setMode(m){
+  mode=m;
+  document.getElementById('modeForearm').classList.toggle('on',m==='forearm');
+  document.getElementById('modeUpper').classList.toggle('on',m==='upper');
+  document.getElementById('modeShoulder').classList.toggle('on',m==='shoulder');
+  updateHUD();
+}
+
+const adjustIds=['blockSize','pickPref','earlySpeed','midSpeed','lateSpeed','returnSpeed','gx','gy','gz','baseX','baseY','baseZ','ogx','ogy','ogz','rx','ry','rz','openA','closedA'];
+const adjustMap={
+  blockSize:['blockSize'], pickPref:['pickPreference'], earlySpeed:['earlySpeed'], midSpeed:['midSpeed'], lateSpeed:['lateSpeed'], returnSpeed:['returnSpeed'],
+  gx:['graspLocal',0], gy:['graspLocal',1], gz:['graspLocal',2],
+  baseX:['baseOffset',0], baseY:['baseOffset',1], baseZ:['baseOffset',2],
+  ogx:['blockGripOffset',0], ogy:['blockGripOffset',1], ogz:['blockGripOffset',2],
+  rx:['gripperRot',0], ry:['gripperRot',1], rz:['gripperRot',2],
+  openA:['openAngle'], closedA:['closedAngle']
+};
+function getCfg(path, source=CONFIG){ return path.length===1 ? source[path[0]] : source[path[0]][path[1]]; }
+function setCfg(path, value){ if(path.length===1) CONFIG[path[0]]=value; else CONFIG[path[0]][path[1]]=value; }
+function wrapAdjustRanges(){
+  for(const id of adjustIds){
+    const el=document.getElementById(id);
+    if(!el || el.parentElement.classList.contains('rangeWrap')) continue;
+    const wrap=document.createElement('span');
+    wrap.className='rangeWrap';
+    el.parentNode.insertBefore(wrap, el);
+    wrap.appendChild(el);
+    const dot=document.createElement('span');
+    dot.className='initialDot';
+    dot.id=id+'InitDot';
+    wrap.appendChild(dot);
+  }
+}
+function initialValueFor(id){ return getCfg(adjustMap[id], DEFAULT_CONFIG); }
+function updateInitialMarkers(){
+  for(const id of adjustIds){
+    const el=document.getElementById(id);
+    const dot=document.getElementById(id+'InitDot');
+    if(!el || !dot) continue;
+    const min=parseFloat(el.min), max=parseFloat(el.max), val=initialValueFor(id);
+    const pct=(val-min)/(max-min)*100;
+    dot.style.left=Math.max(0,Math.min(100,pct))+'%';
+  }
+}
+function syncAdjustPanel(){
+  for(const id of adjustIds){
+    const el=document.getElementById(id);
+    const path=adjustMap[id];
+    if(!el) continue;
+    const val=getCfg(path);
+    el.value=val;
+    const v=document.getElementById(id+'V');
+    if(v){
+      if(id==='blockSize') v.textContent=Number(val).toFixed(3);
+      else if(id==='pickPref') v.textContent=Number(val).toFixed(2);
+      else if(id.includes('Speed')) v.textContent=Number(val).toFixed(2)+'×';
+      else v.textContent=Number(val).toFixed(3);
+    }
+  }
+  const coords=document.getElementById('coords');
+  if(coords) coords.textContent='const BBT_CONFIG = '+JSON.stringify({
+    blockSize: CONFIG.blockSize,
+    graspLocal: CONFIG.graspLocal,
+    blockGripOffset: CONFIG.blockGripOffset,
+    gripperRot: CONFIG.gripperRot,
+    baseOffset: CONFIG.baseOffset,
+    openAngle: CONFIG.openAngle,
+    closedAngle: CONFIG.closedAngle,
+    maxScore: CONFIG.maxScore,
+    testSeconds: CONFIG.testSeconds,
+    pickPreference: CONFIG.pickPreference,
+    earlySpeed: CONFIG.earlySpeed,
+    midSpeed: CONFIG.midSpeed,
+    lateSpeed: CONFIG.lateSpeed,
+    returnSpeed: CONFIG.returnSpeed
+  }, null, 2)+';';
+}
+wrapAdjustRanges();
+updateInitialMarkers();
+for(const id of adjustIds){
+  const el=document.getElementById(id);
+  if(!el) continue;
+  el.addEventListener('input', e=>{
+    setCfg(adjustMap[id], parseFloat(e.target.value));
+    syncAdjustPanel();
+    // SET中は積み木を作り直さず、今の選択積み木に対するグライファー位置だけ再計算する。
+    if(setModeActive){
+      applyCalibrationState(calibrationState);
+      return;
+    }
+    // 速度・選択方針は即時反映。形状・把持・角度は配置を再計算する。
+    if(!['pickPref','earlySpeed','midSpeed','lateSpeed','returnSpeed'].includes(id)) resetTest(true);
+  });
+}
+document.getElementById('adjustBtn').onclick=()=>{
+  const p=document.getElementById('panel');
+  p.style.display = p.style.display==='block' ? 'none' : 'block';
+};
+document.getElementById('saveAdjust').onclick=()=>{ localStorage.setItem(STORAGE_KEY, JSON.stringify(CONFIG)); alert('保存しました'); };
+document.getElementById('resetAdjust').onclick=()=>{ CONFIG=clone(DEFAULT_CONFIG); localStorage.removeItem(STORAGE_KEY); syncAdjustPanel(); resetTest(true); };
+document.getElementById('copyAdjust').onclick=async()=>{ await navigator.clipboard.writeText('const BBT_CONFIG = '+JSON.stringify(CONFIG,null,2)+';'); alert('コピーしました'); };
+syncAdjustPanel();
+
+
+
+function updateSetChoiceButtons(){
+  const ids={start:'setStart', hold:'setHold', place:'setPlace', return:'setReturn'};
+  for(const [key,id] of Object.entries(ids)){
+    const b=document.getElementById(id);
+    if(b) b.classList.toggle('on', calibrationState===key && setModeActive);
+  }
+}
+function ensureSceneBlock(){
+  if(!currentBlock) currentBlock=chooseNextBlock();
+  if(!currentBlock) return null;
+  if(currentBlock.parent===root) scene.attach(currentBlock);
+  return currentBlock;
+}
+function cancelMotionForCalibration(){
+  moveId++;
+  moving=false;
+  ended=false;
+  document.getElementById('endOverlay').style.display='none';
+}
+function applyCalibrationState(kind='start'){
+  calibrationState=kind;
+  cancelMotionForCalibration();
+  const b=ensureSceneBlock();
+  if(!b) return;
+  pendingDropPosition=null;
+  applyGripperRot();
+  if(kind==='start'){
+    state='ready';
+    if(b.parent===root) scene.attach(b);
+    positionGreiferForBlock(b);
+    setJaw(CONFIG.openAngle); angle=CONFIG.openAngle; targetAngle=CONFIG.openAngle;
+    jawPivot.rotation.z = CONFIG.openAngle;
+  } else if(kind==='hold'){
+    state='cal_hold';
+    // 先に開状態の基準位置へ合わせ、その後で閉じ角を適用する。
+    // positionGreiferForBlock() は内部で openAngle を入れるため、順番が重要。
+    if(b.parent===root) scene.attach(b);
+    positionGreiferForBlock(b);
+    root.attach(b);
+    setJaw(CONFIG.closedAngle); angle=CONFIG.closedAngle; targetAngle=CONFIG.closedAngle;
+    jawPivot.rotation.z = CONFIG.closedAngle;
+  } else if(kind==='place'){
+    state='carrying';
+    if(b.parent===root) scene.attach(b);
+    positionGreiferForBlock(b);
+    root.attach(b);
+    setJaw(CONFIG.closedAngle); angle=CONFIG.closedAngle; targetAngle=CONFIG.closedAngle;
+    jawPivot.rotation.z = CONFIG.closedAngle;
+    pendingDropPosition=nextLeftDropPosition();
+    const hover=pendingDropPosition.clone();
+    hover.y += 0.25;
+    root.position.copy(rootTargetForBlockCenter(b, hover));
+    root.updateMatrixWorld(true);
+  } else if(kind==='return'){
+    state='returning';
+    if(b.parent===root) scene.attach(b);
+    positionGreiferForBlock(b);
+    setJaw(CONFIG.openAngle); angle=CONFIG.openAngle; targetAngle=CONFIG.openAngle;
+    jawPivot.rotation.z = CONFIG.openAngle;
+    const hoverPoint=b.position.clone();
+    hoverPoint.y += 0.24;
+    root.position.copy(rootTargetForGraspAt(hoverPoint));
+    root.updateMatrixWorld(true);
+  }
+  updateSetChoiceButtons();
+  updateHUD();
+}
+function enterSetMode(kind='start'){
+  if(ended) document.getElementById('endOverlay').style.display='none';
+  if(!setModeActive){
+    setModeActive=true;
+    pauseStart=performance.now();
+  }
+  const btn=document.getElementById('setBtn');
+  const choices=document.getElementById('setChoices');
+  const ss=document.getElementById('setStatus');
+  btn?.classList.add('on');
+  if(choices) choices.style.display='block';
+  if(ss) ss.textContent='SET '+kind.toUpperCase();
+  applyCalibrationState(kind);
+}
+function exitSetMode(){
+  setModeActive=false;
+  if(started && pauseStart) startTime += performance.now()-pauseStart;
+  pauseStart=0;
+  const btn=document.getElementById('setBtn');
+  const choices=document.getElementById('setChoices');
+  const ss=document.getElementById('setStatus');
+  btn?.classList.remove('on');
+  if(choices) choices.style.display='none';
+  if(ss) ss.textContent='';
+  updateSetChoiceButtons();
+  // 評価へ戻る時はSTART姿勢に戻して、途中の親子関係を残さない。
+  const b=ensureSceneBlock();
+  if(b && b.parent===root) scene.attach(b);
+  if(b) positionGreiferForBlock(b);
+  state='ready';
+  updateHUD();
+}
+function toggleSetMode(){
+  if(setModeActive) exitSetMode();
+  else enterSetMode('start');
+}
+document.getElementById('modeForearm').onclick=()=>setMode('forearm');
+document.getElementById('modeUpper').onclick=()=>setMode('upper');
+document.getElementById('modeShoulder').onclick=()=>setMode('shoulder');
+addEventListener('keydown',e=>{ if(e.key==='l'||e.key==='L') onL(); });
+document.getElementById('btn').onclick=onL;
+document.getElementById('resetBtn').onclick=()=>resetTest(true);
+document.getElementById('setBtn').onclick=toggleSetMode;
+document.getElementById('setStart').onclick=()=>enterSetMode('start');
+document.getElementById('setHold').onclick=()=>enterSetMode('hold');
+document.getElementById('setPlace').onclick=()=>enterSetMode('place');
+document.getElementById('setReturn').onclick=()=>enterSetMode('return');
+document.getElementById('restart').onclick=()=>resetTest(true);
+function animate(){ requestAnimationFrame(animate); controls.update(); updateJaw(); updateTimer(); renderer.render(scene,camera); }
+loadGreifer(); animate();
+addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+</script>
+</body>
+</html>
