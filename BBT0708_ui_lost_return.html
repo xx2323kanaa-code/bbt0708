@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Greifer BBT0708</title>
+<style>
+  body { margin:0; overflow:hidden; font-family:system-ui, sans-serif; background:#eef8ee; }
+  #info { position:fixed; top:10px; left:50%; transform:translateX(-50%); background:#ffffffdd; padding:6px 10px; border-radius:10px; font-size:12px; max-width:58vw; text-align:center; z-index:5; }
+  #hud { position:fixed; top:10px; left:10px; background:#ffffffdd; border-radius:10px; padding:7px 9px; font-size:14px; line-height:1.45; z-index:5; min-width:96px; }
+  #modeBox { position:fixed; top:94px; left:10px; background:#ffffffdd; border-radius:10px; padding:7px; z-index:5; font-size:12px; }
+  #modeBox .title { font-weight:700; margin-bottom:4px; text-align:center; }
+  #modeBox button, .smallBtn { display:block; width:auto; min-width:0; height:29px; padding:4px 9px; margin:3px 0; border-radius:8px; border:1px solid #777; background:#f7f7f7; font-size:12px; font-weight:700; white-space:nowrap; }
+  #modeBox button.on { background:#dff3ff; border-color:#178ad6; }
+  #bottomControls { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); display:flex; gap:8px; align-items:center; justify-content:center; z-index:5; background:#ffffff99; padding:6px 8px; border-radius:12px; }
+  #bottomControls button { width:auto; min-width:0; height:30px; padding:4px 10px; border-radius:8px; border:1px solid #777; background:#f7f7f7; font-size:12px; font-weight:800; white-space:nowrap; }
+  #bottomControls button:active { background:#eaffea; }
+  #warn { position:fixed; left:10px; bottom:64px; background:#fff3cd; border:1px solid #ffcc66; padding:7px 9px; border-radius:8px; font-size:12px; max-width:420px; display:none; z-index:5; }
+  #endOverlay { position:fixed; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column; background:#ffffffaa; color:#111; text-align:center; pointer-events:auto; z-index:10; }
+  #endOverlay .num { font-size:120px; font-weight:900; line-height:0.9; }
+  #endOverlay .end { font-size:52px; font-weight:900; letter-spacing:0.12em; }
+  #endOverlay .sub { font-size:22px; margin-top:14px; font-weight:800; }
+  #endOverlay .lost { font-size:24px; margin-top:8px; color:#b00020; font-weight:900; }
+  #restart { margin-top:18px; padding:8px 18px; border-radius:12px; border:2px solid #333; background:#f5f5f5; font-size:18px; font-weight:800; cursor:pointer; }
+  @media (max-width:700px){
+    #info { top:8px; max-width:48vw; font-size:11px; padding:5px 8px; }
+    #hud { font-size:12px; padding:6px 7px; }
+    #modeBox { top:82px; font-size:11px; }
+    #modeBox button, #bottomControls button { height:28px; padding:3px 8px; font-size:11px; }
+    #bottomControls { bottom:12px; gap:6px; }
+  }
+</style>
+<script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.min.js"></script>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="hud">TIME: <span id="timer">60.0</span><br>SCORE: <span id="score">0</span><br>LOST: <span id="lost">0</span><br>MODE: <span id="modeName">前腕</span></div>
+<div id="modeBox"><div class="title">義手</div><button id="modeForearm" class="on">前腕</button><button id="modeUpper">上腕</button><button id="modeShoulder">肩</button></div>
+<div id="info">BBT0708：Lで把持／落下。移動中に早押しするとLOST。</div>
+<div id="bottomControls"><button id="btn">L</button><button id="resetBtn">RESET</button></div>
+<div id="warn"></div>
+<div id="endOverlay"><div class="num" id="endNum">0</div><div class="end">END</div><div class="lost" id="endLost">LOST 0</div><div class="sub">Box and Block Test simulation</div><button id="restart">最初から再チャレンジ</button></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const CONFIG = {
+  blockSize: 0.055,
+  graspLocal: [0.13, 0.39, -0.04],
+  openAngle: 0.55,
+  closedAngle: 0.12,
+  maxScore: 30,
+  testSeconds: 60
+};
+const MODE_SPEED = {
+  forearm: { name:'前腕', move:1.00, grip:1.00 },
+  upper: { name:'上腕', move:1.25, grip:1.20 },
+  shoulder: { name:'肩', move:1.45, grip:1.35 }
+};
+let mode='forearm';
+function speed(){ return MODE_SPEED[mode]; }
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeef8ee);
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.01, 100);
+camera.position.set(0.05, 1.15, 3.1);
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(devicePixelRatio);
+document.body.appendChild(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0.0, 0.05, 0.0);
+controls.enableDamping = true;
+scene.add(new THREE.AmbientLight(0xffe2a8, 2.2));
+const light = new THREE.DirectionalLight(0xffe2a8, 3.0);
+light.position.set(3, 5, 4);
+scene.add(light);
+
+const FLOOR_Y = -0.35;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 3.2), new THREE.MeshStandardMaterial({ color:0xf1f1f1 }));
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = FLOOR_Y - 0.006;
+scene.add(ground);
+
+const box = {
+  y: FLOOR_Y,
+  wallH: 0.12,
+  wallT: 0.025,
+  dividerT: 0.030,
+  leftX0: -1.28, leftX1: -0.015,
+  rightX0: 0.015, rightX1: 1.28,
+  z0: -0.66, z1: 0.66
+};
+const wood = new THREE.MeshStandardMaterial({ color:0xcaa56a, roughness:0.7 });
+const floorMat = new THREE.MeshStandardMaterial({ color:0xe3c18a, roughness:0.75 });
+function addBoxPart(size, pos, mat=wood){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), mat);
+  m.position.copy(pos);
+  scene.add(m);
+  return m;
+}
+function makeBBTBox(){
+  const totalX0 = box.leftX0, totalX1 = box.rightX1;
+  const totalW = totalX1 - totalX0;
+  const depth = box.z1 - box.z0;
+  const cx = (totalX0 + totalX1)/2;
+  const cz = (box.z0 + box.z1)/2;
+  const wallY = box.y + box.wallH/2;
+  addBoxPart(new THREE.Vector3(totalW, 0.018, depth), new THREE.Vector3(cx, box.y - 0.009, cz), floorMat);
+  addBoxPart(new THREE.Vector3(totalW, box.wallH, box.wallT), new THREE.Vector3(cx, wallY, box.z0 - box.wallT/2));
+  addBoxPart(new THREE.Vector3(totalW, box.wallH, box.wallT), new THREE.Vector3(cx, wallY, box.z1 + box.wallT/2));
+  addBoxPart(new THREE.Vector3(box.wallT, box.wallH, depth + box.wallT*2), new THREE.Vector3(totalX0 - box.wallT/2, wallY, cz));
+  addBoxPart(new THREE.Vector3(box.wallT, box.wallH, depth + box.wallT*2), new THREE.Vector3(totalX1 + box.wallT/2, wallY, cz));
+  addBoxPart(new THREE.Vector3(box.dividerT, box.wallH*1.35, depth + box.wallT*2), new THREE.Vector3(0, box.y + box.wallH*1.35/2, cz));
+}
+makeBBTBox();
+
+const root = new THREE.Group();
+root.rotation.x = -Math.PI / 2;
+scene.add(root);
+const jawPivot = new THREE.Group();
+jawPivot.name = 'LeftJaw_Pivot';
+root.add(jawPivot);
+const loader = new GLTFLoader();
+let body=null, jaw=null, normalized=false;
+let state='loading';
+let angle=CONFIG.openAngle, targetAngle=CONFIG.openAngle;
+let moving=false, moveId=0;
+let score=0, lost=0;
+let started=false, ended=false, startTime=0;
+let currentBlock=null, pendingDropPosition=null;
+const availableBlocks=[], placedBlocks=[], lostBlocks=[];
+const colorMats = [
+  new THREE.MeshStandardMaterial({ color:0xe43d30, roughness:0.55 }),
+  new THREE.MeshStandardMaterial({ color:0x1f7ae0, roughness:0.55 }),
+  new THREE.MeshStandardMaterial({ color:0xf1d21a, roughness:0.55 }),
+  new THREE.MeshStandardMaterial({ color:0x35a852, roughness:0.55 })
+];
+function setWarning(msg){ const el=document.getElementById('warn'); el.textContent=msg; el.style.display='block'; }
+function getGraspLocal(){ return new THREE.Vector3(...CONFIG.graspLocal); }
+function setJaw(a){ targetAngle=a; }
+function updateJaw(){ angle += (targetAngle-angle)*0.08; jawPivot.rotation.z=angle; }
+function updateHUD(){
+  document.getElementById('score').textContent=String(score);
+  document.getElementById('lost').textContent=String(lost);
+  document.getElementById('modeName').textContent=MODE_SPEED[mode].name;
+  if(!started) document.getElementById('timer').textContent=CONFIG.testSeconds.toFixed(1);
+}
+function endTest(){
+  if(ended) return;
+  ended=true; moving=false; state='ended'; moveId++;
+  document.getElementById('timer').textContent='0.0';
+  document.getElementById('endNum').textContent=String(score);
+  document.getElementById('endLost').textContent='LOST '+String(lost);
+  document.getElementById('endOverlay').style.display='flex';
+  updateHUD();
+}
+function normalizeWholeGreifer(){
+  if(normalized) return;
+  root.position.set(0,0,0); root.scale.set(1,1,1); root.updateMatrixWorld(true);
+  const bb=new THREE.Box3().setFromObject(root);
+  const size=bb.getSize(new THREE.Vector3());
+  const maxSide=Math.max(size.x,size.y,size.z);
+  if(isFinite(maxSide)&&maxSide>0){ root.scale.setScalar(0.75/maxSide); normalized=true; }
+}
+async function loadGreifer(){
+  try{
+    const bodyGltf=await loader.loadAsync('Body.glb'); body=bodyGltf.scene; body.name='body_fixed'; root.add(body);
+    const jawGltf=await loader.loadAsync('LeftJaw.glb'); jaw=jawGltf.scene; jaw.name='leftjaw_moving'; jawPivot.add(jaw);
+    root.traverse(o=>{ if(o.isMesh) o.material=new THREE.MeshStandardMaterial({ color:0x101010, roughness:0.35, metalness:0.4 }); });
+    normalizeWholeGreifer();
+    resetTest(false);
+  } catch(err){ console.error(err); setWarning('Body.glb と LeftJaw.glb を、このHTMLと同じフォルダに置いてください。'); }
+}
+function makeBlock(material){ return new THREE.Mesh(new THREE.BoxGeometry(CONFIG.blockSize, CONFIG.blockSize, CONFIG.blockSize), material); }
+function clearBlocks(){
+  for(const b of [...availableBlocks, ...placedBlocks, ...lostBlocks]){ if(b.parent) b.parent.remove(b); }
+  if(currentBlock && currentBlock.parent) currentBlock.parent.remove(currentBlock);
+  availableBlocks.length=0; placedBlocks.length=0; lostBlocks.length=0; currentBlock=null;
+}
+function makeLeftBlocks(){
+  const cols=5, rows=15;
+  const sx=0.205, sz=0.082;
+  const startX=box.leftX0+0.22, startZ=box.z0+0.085;
+  let i=0;
+  for(let layer=0; layer<2; layer++){
+    const y=box.y+CONFIG.blockSize/2+layer*CONFIG.blockSize;
+    for(let r=0; r<rows; r++) for(let c=0; c<cols; c++){
+      const mat=colorMats[Math.floor(Math.random()*colorMats.length)];
+      const b=makeBlock(mat);
+      const jitterX=(Math.random()-0.5)*0.020;
+      const jitterZ=(Math.random()-0.5)*0.018;
+      b.position.set(startX+c*sx+jitterX, y, startZ+r*sz+jitterZ);
+      b.userData.floorHard=(layer===0)||(r<4||c===0||c===cols-1);
+      b.userData.layer=layer; b.userData.index=i++;
+      scene.add(b); availableBlocks.push(b);
+    }
+  }
+}
+function chooseNextBlock(){
+  if(availableBlocks.length===0) return null;
+  let pool=availableBlocks;
+  const hardPool=availableBlocks.filter(b=>b.userData.floorHard);
+  if(hardPool.length>0 && Math.random()<0.33) pool=hardPool;
+  return pool[Math.floor(Math.random()*pool.length)];
+}
+function removeFromAvailable(block){ const idx=availableBlocks.indexOf(block); if(idx>=0) availableBlocks.splice(idx,1); }
+function graspWorldAtZero(){
+  const p=getGraspLocal();
+  root.localToWorld(p);
+  return p;
+}
+function rootTargetForGraspAt(worldPoint){
+  const current=getGraspLocal();
+  root.localToWorld(current);
+  return root.position.clone().add(worldPoint.clone().sub(current));
+}
+function positionGreiferForBlock(block){
+  setJaw(CONFIG.openAngle); angle=CONFIG.openAngle; targetAngle=CONFIG.openAngle;
+  root.position.set(0,0,0); root.updateMatrixWorld(true);
+  const grasp=graspWorldAtZero();
+  root.position.copy(block.position.clone().sub(grasp));
+  root.updateMatrixWorld(true);
+}
+function nextRightDropPosition(){
+  const n=placedBlocks.length;
+  const cols=6, spacing=0.16;
+  const c=n%cols, r=Math.floor(n/cols);
+  const startX=box.rightX0+0.17, startZ=box.z0+0.18;
+  return new THREE.Vector3(startX+c*spacing, box.y+CONFIG.blockSize/2, startZ+r*spacing);
+}
+function rootTargetForBlockCenter(block, desiredCenter){
+  const now=new THREE.Vector3(); block.getWorldPosition(now);
+  const offset=now.clone().sub(root.position);
+  return desiredCenter.clone().sub(offset);
+}
+function moveRootTo(to, ms, label, onDone=null){
+  moving=true;
+  const thisMove=++moveId;
+  const from=root.position.clone();
+  const start=performance.now();
+  function step(){
+    if(ended || thisMove!==moveId) return;
+    const t=Math.min(1,(performance.now()-start)/ms);
+    const u=t*t*(3-2*t);
+    root.position.lerpVectors(from,to,u);
+    if(t<1) requestAnimationFrame(step);
+    else { moving=false; if(onDone) onDone(); }
+  }
+  step();
+}
+function moveBlockFall(block,to,ms,onDone=null){
+  const from=block.position.clone();
+  const start=performance.now();
+  function step(){
+    if(ended) return;
+    const t=Math.min(1,(performance.now()-start)/ms);
+    const u=t*t*(3-2*t);
+    block.position.lerpVectors(from,to,u);
+    if(t<1) requestAnimationFrame(step); else { if(onDone) onDone(); }
+  }
+  step();
+}
+function beginTimer(){ if(!started){ started=true; startTime=performance.now(); } }
+function animateToNextBlock(){
+  currentBlock=chooseNextBlock();
+  pendingDropPosition=null;
+  if(!currentBlock){ endTest(); return; }
+  state='returning'; updateHUD();
+  setJaw(CONFIG.openAngle);
+  const hoverPoint=currentBlock.position.clone(); hoverPoint.y += 0.24;
+  const hoverTarget=rootTargetForGraspAt(hoverPoint);
+  const finalTarget=rootTargetForGraspAt(currentBlock.position.clone());
+  const ms1=300*speed().move;
+  const ms2=260*speed().move;
+  moveRootTo(hoverTarget, ms1, 'returnHover', ()=>{
+    if(ended) return;
+    moveRootTo(finalTarget, ms2, 'returnDown', ()=>{ state='ready'; updateHUD(); });
+  });
+}
+function pickAndMoveToRight(){
+  if(moving || ended || state!=='ready' || !currentBlock) return;
+  beginTimer(); state='closing'; updateHUD(); setJaw(CONFIG.closedAngle);
+  setTimeout(()=>{
+    if(ended) return;
+    root.attach(currentBlock); removeFromAvailable(currentBlock);
+    const liftCenter=new THREE.Vector3(); currentBlock.getWorldPosition(liftCenter); liftCenter.y+=0.23;
+    state='lifting'; updateHUD();
+    moveRootTo(rootTargetForBlockCenter(currentBlock,liftCenter),360*speed().grip,'lift',()=>{
+      if(ended) return;
+      pendingDropPosition=nextRightDropPosition();
+      const hover=pendingDropPosition.clone(); hover.y+=0.25;
+      const target=rootTargetForBlockCenter(currentBlock,hover);
+      const dist=root.position.distanceTo(target);
+      const ms=Math.min(1500,Math.max(850,dist*850))*speed().move;
+      state='transporting'; updateHUD();
+      moveRootTo(target,ms,'transport',()=>{ if(ended)return; state='carrying'; moving=false; updateHUD(); });
+    });
+  },430*speed().grip);
+}
+function dropInRightBox(){
+  if(moving || ended || state!=='carrying' || !currentBlock || !pendingDropPosition) return;
+  state='dropping'; updateHUD(); scene.attach(currentBlock); setJaw(CONFIG.openAngle);
+  moveBlockFall(currentBlock,pendingDropPosition,260*speed().grip,()=>{
+    placedBlocks.push(currentBlock); score+=1; updateHUD();
+    if(score>=CONFIG.maxScore){ endTest(); return; }
+    animateToNextBlock();
+  });
+}
+function isOverLeftBoxWorld(pos){ return pos.x < box.leftX1 && pos.x > box.leftX0-0.25 && pos.z > box.z0-0.25 && pos.z < box.z1+0.25; }
+function lostDrop(){
+  if(!currentBlock || currentBlock.parent!==root) return false;
+  const p=new THREE.Vector3(); currentBlock.getWorldPosition(p);
+  if(!isOverLeftBoxWorld(p)) return false;
+  moveId++; moving=false;
+  scene.attach(currentBlock);
+  setJaw(CONFIG.openAngle);
+  lost += 1; updateHUD();
+  const fallTo=p.clone(); fallTo.y=box.y+CONFIG.blockSize/2;
+  state='lost';
+  moveBlockFall(currentBlock,fallTo,180,()=>{
+    lostBlocks.push(currentBlock);
+    currentBlock=null;
+    animateToNextBlock();
+  });
+  return true;
+}
+function falsePressDuringReturn(){
+  if(state!=='returning') return false;
+  if(root.position.x > box.leftX1) return false;
+  moveId++; moving=false; lost+=1; updateHUD();
+  animateToNextBlock();
+  return true;
+}
+function onL(){
+  if(ended) return;
+  if(moving){ if(lostDrop()) return; if(falsePressDuringReturn()) return; return; }
+  if(state==='ready') pickAndMoveToRight();
+  else if(state==='carrying') dropInRightBox();
+}
+function updateTimer(){
+  if(!started || ended) return;
+  const elapsed=(performance.now()-startTime)/1000;
+  const remain=Math.max(0,CONFIG.testSeconds-elapsed);
+  document.getElementById('timer').textContent=remain.toFixed(1);
+  if(remain<=0) endTest();
+}
+function resetTest(hideOverlay=true){
+  moveId++; clearBlocks(); makeLeftBlocks();
+  score=0; lost=0; started=false; ended=false; moving=false; pendingDropPosition=null;
+  currentBlock=chooseNextBlock();
+  if(currentBlock) positionGreiferForBlock(currentBlock);
+  state=currentBlock?'ready':'ended';
+  setJaw(CONFIG.openAngle); angle=CONFIG.openAngle; targetAngle=CONFIG.openAngle;
+  if(hideOverlay) document.getElementById('endOverlay').style.display='none';
+  document.getElementById('timer').textContent=CONFIG.testSeconds.toFixed(1);
+  updateHUD();
+}
+function setMode(m){
+  mode=m;
+  document.getElementById('modeForearm').classList.toggle('on',m==='forearm');
+  document.getElementById('modeUpper').classList.toggle('on',m==='upper');
+  document.getElementById('modeShoulder').classList.toggle('on',m==='shoulder');
+  updateHUD();
+}
+document.getElementById('modeForearm').onclick=()=>setMode('forearm');
+document.getElementById('modeUpper').onclick=()=>setMode('upper');
+document.getElementById('modeShoulder').onclick=()=>setMode('shoulder');
+addEventListener('keydown',e=>{ if(e.key==='l'||e.key==='L') onL(); });
+document.getElementById('btn').onclick=onL;
+document.getElementById('resetBtn').onclick=()=>resetTest(true);
+document.getElementById('restart').onclick=()=>resetTest(true);
+function animate(){ requestAnimationFrame(animate); controls.update(); updateJaw(); updateTimer(); renderer.render(scene,camera); }
+loadGreifer(); animate();
+addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+</script>
+</body>
+</html>
